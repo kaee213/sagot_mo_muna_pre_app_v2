@@ -13,7 +13,8 @@ import '../ui/home/home_screen.dart';
 import '../ui/iou/edit_iou_screen.dart';
 import '../ui/iou/iou_detail_screen.dart';
 import '../ui/iou/new_iou_screen.dart';
-import '../ui/onboarding/name_screen.dart';
+import '../ui/onboarding/username_screen.dart';
+import '../ui/onboarding/welcome_screen.dart';
 import '../ui/settings/overdue_screen.dart';
 import '../ui/settings/settings_screen.dart';
 import '../ui/shell/app_shell.dart';
@@ -23,15 +24,17 @@ GoRouter createRouter(AppStore store) {
     initialLocation: '/',
     refreshListenable: store,
     redirect: (context, state) {
+      final signedIn = store.isSignedIn;
       final onboarded = store.isOnboarded;
       final location = state.matchedLocation;
 
-      // First launch: ask for a name before anything else.
-      if (!onboarded) return location == '/' ? null : '/';
-
-      // Returning users go straight to the home page.
-      if (location == '/') return '/home';
-
+      if (!signedIn && location != '/') return '/';
+      if (signedIn && !onboarded && location != '/username') {
+        return '/username';
+      }
+      if (signedIn && onboarded && (location == '/' || location == '/username')) {
+        return '/home';
+      }
       return null;
     },
     errorBuilder: (context, state) => Scaffold(
@@ -58,7 +61,11 @@ GoRouter createRouter(AppStore store) {
     routes: [
       GoRoute(
         path: '/',
-        builder: (context, state) => const NameScreen(),
+        builder: (context, state) => const WelcomeScreen(),
+      ),
+      GoRoute(
+        path: '/username',
+        builder: (context, state) => const UsernameScreen(),
       ),
       ShellRoute(
         builder: (context, state, child) {

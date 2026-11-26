@@ -213,8 +213,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 await ref.read(appStoreProvider).signOut();
                 if (context.mounted) context.go('/');
               },
-              icon: const Icon(Icons.restart_alt),
-              label: const Text('Reset profile'),
+              icon: const Icon(Icons.logout),
+              label: const Text('Sign out'),
             ),
           ],
         ),
