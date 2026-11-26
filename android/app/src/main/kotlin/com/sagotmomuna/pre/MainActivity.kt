@@ -1,4 +1,4 @@
-package com.example.sagot_mo_muna_pre
+package com.sagotmomuna.pre
 
 import io.flutter.embedding.android.FlutterActivity
 

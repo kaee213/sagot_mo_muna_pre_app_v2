@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -213,8 +213,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 await ref.read(appStoreProvider).signOut();
                 if (context.mounted) context.go('/');
               },
-              icon: const Icon(Icons.logout),
-              label: const Text('Sign out'),
+              icon: const Icon(Icons.restart_alt),
+              label: const Text('Reset profile'),
             ),
           ],
         ),

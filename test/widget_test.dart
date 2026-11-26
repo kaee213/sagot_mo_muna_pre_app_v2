@@ -1,8 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sagot_mo_muna_pre/core/router.dart';
 import 'package:sagot_mo_muna_pre/core/theme.dart';
+import 'package:sagot_mo_muna_pre/state/providers.dart';
 import 'package:sagot_mo_muna_pre/data/models.dart';
+import 'package:sagot_mo_muna_pre/services/profile_store.dart';
+import 'package:sagot_mo_muna_pre/state/app_store.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sagot_mo_muna_pre/ui/common/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('Avatar shows initials', (tester) async {
@@ -22,5 +28,52 @@ void main() {
     );
 
     expect(find.text('CG'), findsOneWidget);
+  });
+
+  testWidgets('asks for a name once, then opens straight to home',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+
+    // First launch: only the name step, no Google/Facebook buttons.
+    final firstStore = AppStore(profileStore: ProfileStore(prefs));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appStoreProvider.overrideWith((ref) => firstStore)],
+        child: MaterialApp.router(
+          theme: AppTheme.light,
+          routerConfig: createRouter(firstStore),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('What should we call you?'), findsOneWidget);
+    expect(find.text('Continue with Google'), findsNothing);
+    expect(find.text('Continue with Facebook'), findsNothing);
+
+    await tester.enterText(find.byType(TextFormField), 'Migo');
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+
+    expect(firstStore.isOnboarded, isTrue);
+    expect(firstStore.currentUser.name, 'Migo');
+    expect(find.text('What should we call you?'), findsNothing);
+
+    // Next launch: the saved name skips onboarding entirely.
+    final nextStore = AppStore(profileStore: ProfileStore(prefs));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appStoreProvider.overrideWith((ref) => nextStore)],
+        child: MaterialApp.router(
+          theme: AppTheme.light,
+          routerConfig: createRouter(nextStore),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(nextStore.isOnboarded, isTrue);
+    expect(find.text('What should we call you?'), findsNothing);
   });
 }

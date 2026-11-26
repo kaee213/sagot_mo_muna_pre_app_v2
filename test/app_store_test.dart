@@ -1,16 +1,35 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sagot_mo_muna_pre/data/models.dart';
+import 'package:sagot_mo_muna_pre/services/profile_store.dart';
 import 'package:sagot_mo_muna_pre/state/app_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Future<AppStore> _signedInStore() async {
   final store = AppStore();
-  await store.signInWithGoogle();
-  store.completeOnboarding('Ced Test', 'cedtest');
+  await store.completeOnboarding('Ced Test');
   return store;
 }
 
 void main() {
-  test('records partial payments and rejects overpayment', () async {
+  test('asks for a name only once and restores it on the next launch',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+
+    final firstLaunch = AppStore(profileStore: ProfileStore(prefs));
+    expect(firstLaunch.isOnboarded, isFalse);
+
+    await firstLaunch.completeOnboarding('Migo');
+    expect(firstLaunch.isOnboarded, isTrue);
+    expect(firstLaunch.currentUser.name, 'Migo');
+    expect(firstLaunch.currentUser.username, '@migo');
+
+    final nextLaunch = AppStore(profileStore: ProfileStore(prefs));
+    expect(nextLaunch.isOnboarded, isTrue);
+    expect(nextLaunch.currentUser.name, 'Migo');
+  });
+
+  test('recording a payment and rejecting overpayment', () async {
     final store = await _signedInStore();
 
     final id = store.createIOU(

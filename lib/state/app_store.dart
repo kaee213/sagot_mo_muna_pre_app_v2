@@ -3,22 +3,19 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
-import '../core/config.dart';
 import '../data/models.dart';
 import '../data/seed.dart';
-import '../services/auth_service.dart';
 import '../services/balance_service.dart';
 import '../services/notification_service.dart';
+import '../services/profile_store.dart';
 
 class AppStore extends ChangeNotifier {
-  AppStore()
-      : _authService = AppConfig.useMockBackend
-            ? MockAuthService()
-            : FirebaseAuthService() {
+  AppStore({this.profileStore}) {
+    _restoreProfile();
     _scheduleAllReminders();
   }
 
-  final AuthService _authService;
+  final ProfileStore? profileStore;
   final NotificationService _notifications = NotificationService.instance;
   final Uuid _uuid = const Uuid();
 
@@ -33,56 +30,77 @@ class AppStore extends ChangeNotifier {
   bool _onboarded = false;
   bool _planApplied = false;
 
-  // Auth / onboarding -------------------------------------------------------
+  // Profile / onboarding ----------------------------------------------------
 
   bool get isSignedIn => _currentUserId != null;
   bool get isOnboarded => _onboarded;
   String? get currentUserId => _currentUserId;
 
-  AppUser get currentUser =>
-      _users.firstWhere((user) => user.id == _currentUserId);
-
-  Future<void> signInWithGoogle() => _signIn(_authService.signInWithGoogle());
-
-  Future<void> signInWithFacebook() =>
-      _signIn(_authService.signInWithFacebook());
-
-  Future<void> _signIn(Future<AuthResult> operation) async {
-    final result = await operation;
-    _currentUserId = result.uid;
-    if (!_users.any((user) => user.id == result.uid)) {
-      _users.add(
-        AppUser(
-          id: result.uid,
-          name: result.displayName,
-          username: '@${result.displayName.toLowerCase().replaceAll(' ', '')}',
-          avatarColor: 0xFF184830,
-          isCurrentUser: true,
-        ),
+  AppUser get currentUser => _users.firstWhere(
+        (user) => user.id == (_currentUserId ?? SeedData.me),
+        orElse: () => _users.first,
       );
-    }
-    _onboarded = false;
-    notifyListeners();
+
+  /// Restores the name saved on this device so returning users skip onboarding.
+  void _restoreProfile() {
+    final saved = profileStore?.name;
+    if (saved == null) return;
+    _currentUserId = SeedData.me;
+    _onboarded = true;
+    _applyName(saved);
   }
 
-  void completeOnboarding(String name, String username) {
-    final clean = username.trim().replaceFirst(RegExp(r'^@'), '');
+  Future<void> completeOnboarding(String name) async {
+    final clean = name.trim();
+    if (clean.isEmpty) return;
+    _currentUserId = SeedData.me;
+    _applyName(clean);
+    _onboarded = true;
+    notifyListeners();
+    await profileStore?.saveName(clean);
+  }
+
+  void _applyName(String name) {
     final updated = currentUser.copyWith(
-      name: name.trim().isEmpty ? currentUser.name : name.trim(),
-      username: '@$clean',
+      name: name,
+      username: _usernameFor(name),
       isCurrentUser: true,
     );
     final index = _users.indexWhere((user) => user.id == updated.id);
     if (index != -1) _users[index] = updated;
-    _onboarded = true;
-    notifyListeners();
+  }
+
+  /// Builds a handle from the display name, avoiding the seeded friends.
+  String _usernameFor(String name) {
+    final base = name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    final root = base.isEmpty ? 'friend' : base;
+    var candidate = root;
+    var suffix = 1;
+    while (_users.any(
+      (user) =>
+          user.id != SeedData.me &&
+          user.username.replaceFirst('@', '').toLowerCase() == candidate,
+    )) {
+      suffix++;
+      candidate = '$root$suffix';
+    }
+    return '@$candidate';
   }
 
   Future<void> signOut() async {
-    await _authService.signOut();
+    await profileStore?.clear();
     _currentUserId = null;
     _onboarded = false;
+    _resetCurrentUser();
     notifyListeners();
+  }
+
+  void _resetCurrentUser() {
+    final index = _users.indexWhere((user) => user.id == SeedData.me);
+    if (index == -1) return;
+    _users[index] = SeedData.users.firstWhere(
+      (user) => user.id == SeedData.me,
+    );
   }
 
   // Read helpers ------------------------------------------------------------
