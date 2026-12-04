@@ -32,7 +32,8 @@ class IOUDetailScreen extends ConsumerWidget {
 
     final payments = store.paymentsForIOU(iouId);
     final totalRemaining = store.totalRemainingForIOU(iouId);
-    final isSettled = current.status != IOUStatus.open && totalRemaining <= 0.005;
+    final isSettled =
+        current.status != IOUStatus.open && totalRemaining <= 0.005;
     final me = store.currentUser.id;
 
     Future<void> recordPayment(String fromId, String forUserId) async {
@@ -46,7 +47,9 @@ class IOUDetailScreen extends ConsumerWidget {
       );
       if (input == null) return;
       try {
-        ref.read(appStoreProvider).recordPayment(
+        ref
+            .read(appStoreProvider)
+            .recordPayment(
               iouId: iouId,
               fromId: fromId,
               forUserId: forUserId,
@@ -153,12 +156,11 @@ class IOUDetailScreen extends ConsumerWidget {
                         color: isSettled
                             ? AppColors.lime
                             : current.isOverdue
-                                ? const Color(0xFFF8DDD7)
-                                : AppColors.lime,
-                        textColor:
-                            current.isOverdue && !isSettled
-                                ? AppColors.danger
-                                : AppColors.forest,
+                            ? const Color(0xFFF8DDD7)
+                            : AppColors.lime,
+                        textColor: current.isOverdue && !isSettled
+                            ? AppColors.danger
+                            : AppColors.forest,
                       ),
                       const SizedBox(width: 8),
                       if (current.isOverdue)
@@ -199,8 +201,9 @@ class IOUDetailScreen extends ConsumerWidget {
                     title: const Text('Reminders'),
                     subtitle: const Text('On date, then 1 / 3 / 7 days'),
                     value: current.remindersEnabled,
-                    onChanged: (_) =>
-                        ref.read(appStoreProvider).toggleIOUReminders(current.id),
+                    onChanged: (_) => ref
+                        .read(appStoreProvider)
+                        .toggleIOUReminders(current.id),
                   ),
                 ],
               ),
@@ -244,36 +247,45 @@ class IOUDetailScreen extends ConsumerWidget {
                       if (participantId != current.payerId)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 12),
-                          child: Row(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Avatar(
-                                user: store.getUser(participantId),
-                                size: 38,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(store.getUser(participantId).name),
-                                    Text(
-                                      'Remaining ${AppFormat.money(store.remainingFor(current.id, participantId))}',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall,
+                              Row(
+                                children: [
+                                  Avatar(
+                                    user: store.getUser(participantId),
+                                    size: 38,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(store.getUser(participantId).name),
+                                        Text(
+                                          'Remaining ${AppFormat.money(store.remainingFor(current.id, participantId))}',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall,
+                                        ),
+                                      ],
                                     ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
-                              FilledButton.tonal(
-                                onPressed: () => recordPayment(
-                                  participantId,
-                                  participantId,
+                              Align(
+                                alignment: Alignment.center,
+                                child: FilledButton.tonal(
+                                  onPressed: () => recordPayment(
+                                    participantId,
+                                    participantId,
+                                  ),
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size(100, 40),
+                                  ),
+                                  child: const Text('Record payment'),
                                 ),
-                                style: FilledButton.styleFrom(
-                                  minimumSize: const Size(100, 40),
-                                ),
-                                child: const Text('Record payment'),
                               ),
                             ],
                           ),
@@ -297,7 +309,9 @@ class IOUDetailScreen extends ConsumerWidget {
                     confirmLabel: 'Confirm payment',
                   );
                   if (confirmed) {
-                    ref.read(appStoreProvider).recordPayment(
+                    ref
+                        .read(appStoreProvider)
+                        .recordPayment(
                           iouId: current.id,
                           fromId: participant,
                           forUserId: participant,
@@ -364,9 +378,8 @@ class _TimelineItem extends StatelessWidget {
                   Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
                   Text(
                     AppFormat.dateTimeString(date),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppColors.sage,
-                        ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: AppColors.sage),
                   ),
                 ],
               ),
@@ -434,7 +447,9 @@ Future<PaymentInput?> showPaymentSheet({
             const SizedBox(height: 18),
             TextField(
               controller: amountController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               decoration: const InputDecoration(
                 labelText: 'Amount',
                 prefixText: '₱ ',
@@ -465,10 +480,10 @@ Future<PaymentInput?> showPaymentSheet({
                 );
                 if (confirmed && sheetContext.mounted) {
                   final note = noteController.text.trim();
-                  Navigator.pop(
-                    sheetContext,
-                    (amount: amount, note: note.isEmpty ? null : note),
-                  );
+                  Navigator.pop(sheetContext, (
+                    amount: amount,
+                    note: note.isEmpty ? null : note,
+                  ));
                 }
               },
               child: const Text('Continue'),

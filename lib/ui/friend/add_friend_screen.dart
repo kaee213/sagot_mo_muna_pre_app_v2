@@ -89,11 +89,15 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
     final matches = query.isEmpty
         ? <AppUser>[]
         : ref
-            .watch(appStoreProvider)
-            .friends
-            .where((user) =>
-                user.username.replaceFirst('@', '').toLowerCase().contains(query))
-            .toList();
+              .watch(appStoreProvider)
+              .friends
+              .where(
+                (user) => user.username
+                    .replaceFirst('@', '')
+                    .toLowerCase()
+                    .contains(query),
+              )
+              .toList();
 
     return Scaffold(
       appBar: AppBar(title: const Text('Add a friend')),
@@ -147,7 +151,9 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
                 ),
               const Spacer(),
               FilledButton(
-                onPressed: _controller.text.trim().isEmpty ? null : _sendRequest,
+                onPressed: _controller.text.trim().isEmpty
+                    ? null
+                    : _sendRequest,
                 child: const Text('Send friend request'),
               ),
             ],
