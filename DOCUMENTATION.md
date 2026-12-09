@@ -25,7 +25,7 @@
 ### 3. Backend and Database
 - **Current mode:** The app runs in **mock mode**. `AppConfig.useMockBackend = true` (`lib/core/config.dart`) makes the app use seeded, in-memory data from `lib/data/seed.dart` instead of a live backend, so every flow works before Firebase is configured.
 - **Firebase (scaffolded):**
-  - `firebase_core` **5.2.0**, `cloud_firestore` **7.2.0**, `firebase_storage` **14.1.0**.
+  - `firebase_core` **5.2.0**, `cloud_firestore` **7.2.0**, `firebase_storage` **14.1.0** (Firebase Storage is included as a dependency but is not yet used by the app).
   - `main.dart` calls `Firebase.initializeApp(...)` with `lib/firebase_options.dart`, currently containing **placeholder** credentials.
   - `lib/data/firestore_repository.dart` already defines the schema and JSON mapping for the collections: `users`, `ious`, `payments`, `circles`, `activity`. Payments are written with `immutable: true`.
   - Switching to a real backend requires running `flutterfire configure`, adding `google-services.json`, and setting `useMockBackend = false`.
@@ -40,7 +40,7 @@
   - Google/Facebook provider packages and the Firebase Auth service are installed, but the current UI does not expose sign-in buttons; authentication will be enabled once real Firebase provider keys are configured.
 
 ### 5. Hosting
-- **Application hosting:** Not deployed. The app runs locally on an Android emulator/device via `flutter run`, and a debug APK is produced at `build/app/outputs/flutter-apk/app-debug.apk`.
+- **Application hosting:** Not deployed. The app runs locally on an Android emulator/device via `flutter run`, and a debug APK is produced at `build/app/outputs/flutter-apk/app-debug.apk` (release builds are currently signed with the debug key, so production signing is not set up).
 - **Backend hosting:** No live backend or Firebase Hosting is configured yet; Firebase is scaffolded in mock mode.
 - **Source hosting:** Private GitHub repository `kaee213/sagot_mo_muna_pre_app_v2` (branch `main`).
 
@@ -65,7 +65,7 @@ The project follows a layered, MVVM-style structure under `lib/`:
 1. `main.dart` initializes services and overrides `appStoreProvider` with an `AppStore` that has a `ProfileStore`.
 2. `AppStore` seeds its lists from `SeedData` and restores the saved profile.
 3. Screens are `ConsumerWidget`/`ConsumerStatefulWidget`s that `ref.watch(appStoreProvider)` and call mutation methods such as `createIOU`, `recordPayment`, `applySimplifiedPlan`, etc.
-4. Every mutation updates the in-memory lists, appends an `ActivityItem`, schedules/cancels notifications, and calls `notifyListeners()`; `go_router` is refreshed through `refreshListenable: store`.
+4. Record-changing mutations (IOU create/edit/delete, payment recording, settlement application, and circle creation) update the in-memory lists, append an `ActivityItem`, schedule/cancel notifications, and call `notifyListeners()`. Preference toggles, friend-request creation, onboarding, and sign-out call `notifyListeners()` without adding an activity entry. `go_router` is refreshed through `refreshListenable: store`.
 
 **Routing**
 - `go_router` **18.1.4**, `createRouter(AppStore store)` in `lib/core/router.dart`.
@@ -95,7 +95,7 @@ The project follows a layered, MVVM-style structure under `lib/`:
 - **Preview UI:** `lib/ui/group/group_detail_screen.dart` (`GroupDetailScreen`) shows the suggested transfers ("Fewer transfers. Same balance.") with from/to avatars and amounts, plus an **Apply simplified plan** button.
 - **Applying the plan:** `AppStore.applySimplifiedPlan({circleId})`:
   - Finds open IOUs that connect each transfer's debtor and creditor and records settlement `Payment`s against them (type `PaymentType.settlement`, note "Simplified settlement").
-  - If two people have no direct IOU but need to settle a net transfer, it creates a synthetic settlement `IOU` so the payment still has an immutable home in history.
+  - If existing direct IOUs do not fully cover the net transfer (including when two people have no direct IOU), it creates a synthetic settlement `IOU` so the payment still has an immutable home in history.
   - Marks fully covered IOUs as `IOUStatus.settledBySimplification`, cancels their notifications, and appends a `settlementApplied` activity entry.
 - **Immutability:** the resulting payments are ordinary append-only `Payment` records (with receipt numbers) and are never edited or deleted by the app.
 
@@ -113,7 +113,7 @@ The project follows a layered, MVVM-style structure under `lib/`:
 - **History UI:** `lib/ui/history/history_screen.dart` has **Payments** and **Activity** tabs (payments sorted newest-first). Tapping a payment opens `payment_receipt_screen.dart`, a read-only receipt showing the amount, payer/payee, receipt number, IOU, date, type, note, and an "Immutable by design" explanation. The history is therefore a permanent, shared record.
 
 ### 3. Supporting Features (implemented in the same structure)
-- **Local due-date reminders:** `lib/services/notification_service.dart` uses `flutter_local_notifications` **22.3.3** + `timezone` **0.11.2**. It schedules exact alarms at **9:00 AM Asia/Manila** on the due date and at +1, +3, and +7 days (`AppConfig.defaultReminderIntervals = [0, 1, 3, 7]`), with per-IOU toggles (`toggleIOUReminders`) and per-friend toggles (`setFriendReminders`), plus global defaults in `SettingsScreen`.
+- **Local due-date reminders:** `lib/services/notification_service.dart` uses `flutter_local_notifications` **22.3.3** + `timezone` **0.11.2**. By default it schedules exact alarms at **9:00 AM Asia/Manila** (adjustable in `SettingsScreen`) on the due date and at +1, +3, and +7 days (`AppConfig.defaultReminderIntervals = [0, 1, 3, 7]`), with per-IOU toggles (`toggleIOUReminders`) and per-friend toggles (`setFriendReminders`). Reminder settings are held in memory and reset on app restart.
 - **Circles, friends, and groups:** `CircleScreen` (search + friend list + group list), `AddFriendScreen` (`addFriendByUsername`), `CreateGroupScreen` (`createCircle`), `GroupDetailScreen`, and `FriendDetailScreen`. The mock store also models `FriendRequest`s and circle membership.
 - **Overdue tracking:** `IOU.isOverdue`, `AppStore.overdueIOUS`, and `OverdueScreen` highlight IOUs past their due date; the app-shell Profile tab shows an overdue badge.
 - **Edit/delete flows:** `EditIOUScreen` updates an IOU and re-schedules reminders; `deleteIOU` performs a soft delete (status `deleted`), refuses when payments exist, and keeps payment history intact.
