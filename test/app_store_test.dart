@@ -11,6 +11,14 @@ Future<AppStore> _signedInStore() async {
 }
 
 void main() {
+  test('live store starts without seeded demo data', () {
+    final store = AppStore(useSeedData: false);
+
+    expect(store.users, isEmpty);
+    expect(store.ious, isEmpty);
+    expect(store.payments, isEmpty);
+    expect(store.circles, isEmpty);
+  });
   test('asks for a name only once and restores it on the next launch',
       () async {
     SharedPreferences.setMockInitialValues({});

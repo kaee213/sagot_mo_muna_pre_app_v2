@@ -4,42 +4,63 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../data/models.dart';
+import '../data/private_user_data.dart';
 import '../data/seed.dart';
+import '../data/firestore_repository.dart';
+import '../services/auth_service.dart';
 import '../services/balance_service.dart';
 import '../services/notification_service.dart';
 import '../services/profile_store.dart';
 
 class AppStore extends ChangeNotifier {
-  AppStore({this.profileStore}) {
-    _restoreProfile();
+  AppStore({
+    this.profileStore,
+    this.authService,
+    this.firestoreRepository,
+    bool useSeedData = true,
+  }) : _useSeedData = useSeedData,
+       _users = useSeedData ? List<AppUser>.from(SeedData.users) : [],
+       _ious = useSeedData ? SeedData.buildIOUS() : [],
+       _payments = useSeedData ? SeedData.buildPayments() : [],
+       _circles = useSeedData ? SeedData.buildCircles() : [],
+       _requests = useSeedData ? SeedData.buildRequests() : [],
+       _activity = useSeedData ? SeedData.buildActivity() : [] {
+    if (_useSeedData) _restoreProfile();
     _scheduleAllReminders();
   }
 
   final ProfileStore? profileStore;
+  final AuthService? authService;
+  final FirestoreRepository? firestoreRepository;
+  final bool _useSeedData;
   final NotificationService _notifications = NotificationService.instance;
   final Uuid _uuid = const Uuid();
 
-  final List<AppUser> _users = List<AppUser>.from(SeedData.users);
-  final List<IOU> _ious = SeedData.buildIOUS();
-  final List<Payment> _payments = SeedData.buildPayments();
-  final List<CircleModel> _circles = SeedData.buildCircles();
-  final List<FriendRequest> _requests = SeedData.buildRequests();
-  final List<ActivityItem> _activity = SeedData.buildActivity();
+  final List<AppUser> _users;
+  final List<IOU> _ious;
+  final List<Payment> _payments;
+  final List<CircleModel> _circles;
+  final List<FriendRequest> _requests;
+  final List<ActivityItem> _activity;
   ReminderSettings _reminders = const ReminderSettings();
   String? _currentUserId;
   bool _onboarded = false;
   bool _planApplied = false;
+  String? _persistenceError;
+  Future<void> _saveQueue = Future<void>.value();
 
   // Profile / onboarding ----------------------------------------------------
 
   bool get isSignedIn => _currentUserId != null;
   bool get isOnboarded => _onboarded;
   String? get currentUserId => _currentUserId;
+  bool get isLiveBackend => firestoreRepository != null;
+  String? get persistenceError => _persistenceError;
 
   AppUser get currentUser => _users.firstWhere(
-        (user) => user.id == (_currentUserId ?? SeedData.me),
-        orElse: () => _users.first,
-      );
+    (user) => user.id == (_currentUserId ?? SeedData.me),
+    orElse: () => _users.first,
+  );
 
   /// Restores the name saved on this device so returning users skip onboarding.
   void _restoreProfile() {
@@ -58,6 +79,124 @@ class AppStore extends ChangeNotifier {
     _onboarded = true;
     notifyListeners();
     await profileStore?.saveName(clean);
+  }
+
+  Future<void> signInWithGoogle() async {
+    final service = authService;
+    if (service == null) {
+      throw StateError('Google sign-in is not configured.');
+    }
+    await initializeUser(await service.signInWithGoogle());
+  }
+
+  Future<void> initializeUser(AuthResult result) async {
+    final repository = firestoreRepository;
+    if (repository == null) {
+      throw StateError('Firebase data storage is not configured.');
+    }
+
+    _currentUserId = result.uid;
+    final name = result.displayName.trim().isEmpty
+        ? result.email.split('@').first
+        : result.displayName.trim();
+    final username = _usernameFor(name);
+    final current = AppUser(
+      id: result.uid,
+      name: name,
+      username: username,
+      avatarColor: 0xFF184830,
+      isCurrentUser: true,
+    );
+
+    try {
+      final saved = await repository.loadPrivateData(result.uid);
+      if (saved == null) {
+        _users
+          ..clear()
+          ..add(current);
+        _ious.clear();
+        _payments.clear();
+        _circles.clear();
+        _requests.clear();
+        _activity.clear();
+        _reminders = const ReminderSettings();
+        await repository.saveUserProfile(
+          uid: result.uid,
+          displayName: name,
+          email: result.email,
+          username: username,
+        );
+        await repository.savePrivateData(result.uid, _privateData().toJson());
+      } else {
+        final data = PrivateUserData.fromJson(saved);
+        _users
+          ..clear()
+          ..addAll(data.users);
+        _ious
+          ..clear()
+          ..addAll(data.ious);
+        _payments
+          ..clear()
+          ..addAll(data.payments);
+        _circles
+          ..clear()
+          ..addAll(data.circles);
+        _requests
+          ..clear()
+          ..addAll(data.requests);
+        _activity
+          ..clear()
+          ..addAll(data.activity);
+        _reminders = data.reminders;
+        final userIndex = _users.indexWhere((user) => user.id == result.uid);
+        if (userIndex == -1) {
+          _users.insert(0, current);
+        } else {
+          _users[userIndex] = current;
+        }
+        await repository.saveUserProfile(
+          uid: result.uid,
+          displayName: name,
+          email: result.email,
+          username: current.username,
+        );
+      }
+      _onboarded = true;
+      _persistenceError = null;
+      _scheduleAllReminders();
+      notifyListeners();
+    } catch (error) {
+      _currentUserId = null;
+      _onboarded = false;
+      rethrow;
+    }
+  }
+
+  PrivateUserData _privateData() => PrivateUserData(
+    users: _users,
+    ious: _ious,
+    payments: _payments,
+    circles: _circles,
+    requests: _requests,
+    activity: _activity,
+    reminders: _reminders,
+  );
+
+  void _persistPrivateData() {
+    final repository = firestoreRepository;
+    final userId = _currentUserId;
+    if (repository == null || userId == null) return;
+    final data = _privateData().toJson();
+    _saveQueue = _saveQueue.then((_) async {
+      try {
+        await repository.savePrivateData(userId, data);
+        _persistenceError = null;
+      } catch (error, stackTrace) {
+        _persistenceError = 'Could not save your data: $error';
+        debugPrint('Firestore save failed: $error\n$stackTrace');
+      }
+      notifyListeners();
+    });
   }
 
   void _applyName(String name) {
@@ -88,19 +227,28 @@ class AppStore extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    await authService?.signOut();
     await profileStore?.clear();
     _currentUserId = null;
     _onboarded = false;
-    _resetCurrentUser();
+    _persistenceError = null;
+    if (_useSeedData) {
+      _resetCurrentUser();
+    } else {
+      _users.clear();
+      _ious.clear();
+      _payments.clear();
+      _circles.clear();
+      _requests.clear();
+      _activity.clear();
+    }
     notifyListeners();
   }
 
   void _resetCurrentUser() {
     final index = _users.indexWhere((user) => user.id == SeedData.me);
     if (index == -1) return;
-    _users[index] = SeedData.users.firstWhere(
-      (user) => user.id == SeedData.me,
-    );
+    _users[index] = SeedData.users.firstWhere((user) => user.id == SeedData.me);
   }
 
   // Read helpers ------------------------------------------------------------
@@ -113,9 +261,8 @@ class AppStore extends ChangeNotifier {
   ReminderSettings get reminders => _reminders;
   bool get planApplied => _planApplied;
 
-  List<AppUser> get friends => _users
-      .where((user) => user.id != _currentUserId)
-      .toList();
+  List<AppUser> get friends =>
+      _users.where((user) => user.id != _currentUserId).toList();
 
   List<IOU> get visibleIOUS =>
       _ious.where((iou) => iou.status != IOUStatus.deleted).toList();
@@ -123,8 +270,7 @@ class AppStore extends ChangeNotifier {
   List<IOU> get openIOUS =>
       visibleIOUS.where((iou) => iou.status == IOUStatus.open).toList();
 
-  List<IOU> get overdueIOUS =>
-      openIOUS.where((iou) => iou.isOverdue).toList();
+  List<IOU> get overdueIOUS => openIOUS.where((iou) => iou.isOverdue).toList();
 
   List<ActivityItem> get activity {
     final sorted = List<ActivityItem>.from(_activity)
@@ -165,16 +311,16 @@ class AppStore extends ChangeNotifier {
   List<IOU> iousForFriend(String friendId) {
     final meId = _currentUserId ?? SeedData.me;
     return visibleIOUS.where((iou) {
-      final involvesMe = iou.payerId == meId || iou.participantIds.contains(meId);
+      final involvesMe =
+          iou.payerId == meId || iou.participantIds.contains(meId);
       final involvesFriend =
           iou.payerId == friendId || iou.participantIds.contains(friendId);
       return involvesMe && involvesFriend;
     }).toList();
   }
 
-  List<Payment> paymentsForIOU(String iouId) => _payments
-      .where((payment) => payment.iouId == iouId)
-      .toList();
+  List<Payment> paymentsForIOU(String iouId) =>
+      _payments.where((payment) => payment.iouId == iouId).toList();
 
   List<Payment> paymentsWithFriend(String friendId) {
     final meId = _currentUserId ?? SeedData.me;
@@ -301,6 +447,7 @@ class AppStore extends ChangeNotifier {
     unawaited(_notifications.scheduleIOU(iou: iou, settings: _reminders));
     _planApplied = false;
     notifyListeners();
+    _persistPrivateData();
     return id;
   }
 
@@ -322,6 +469,7 @@ class AppStore extends ChangeNotifier {
     unawaited(_notifications.scheduleIOU(iou: updated, settings: _reminders));
     _planApplied = false;
     notifyListeners();
+    _persistPrivateData();
   }
 
   void deleteIOU(String id) {
@@ -346,6 +494,7 @@ class AppStore extends ChangeNotifier {
     unawaited(_notifications.cancelIOU(id));
     _planApplied = false;
     notifyListeners();
+    _persistPrivateData();
   }
 
   void recordPayment({
@@ -385,7 +534,8 @@ class AppStore extends ChangeNotifier {
         id: 'act-${payment.id}',
         type: ActivityType.paymentRecorded,
         title: '${getUser(fromId).name} paid ₱${amount.toStringAsFixed(2)}',
-        detail: '${iou.note}${payment.note == null ? '' : ' · ${payment.note}'}',
+        detail:
+            '${iou.note}${payment.note == null ? '' : ' · ${payment.note}'}',
         createdAt: payment.paidAt,
         iouId: iouId,
         paymentId: payment.id,
@@ -401,6 +551,7 @@ class AppStore extends ChangeNotifier {
     }
     _planApplied = false;
     notifyListeners();
+    _persistPrivateData();
   }
 
   void toggleIOUReminders(String iouId) {
@@ -416,20 +567,17 @@ class AppStore extends ChangeNotifier {
       unawaited(_notifications.cancelIOU(iouId));
     }
     notifyListeners();
+    _persistPrivateData();
   }
 
   void setFriendReminders(String friendId, bool enabled) {
     for (var index = 0; index < _ious.length; index++) {
       final iou = _ious[index];
-      if (iou.participantIds.contains(friendId) ||
-          iou.payerId == friendId) {
+      if (iou.participantIds.contains(friendId) || iou.payerId == friendId) {
         _ious[index] = iou.copyWith(remindersEnabled: enabled);
         if (enabled) {
           unawaited(
-            _notifications.scheduleIOU(
-              iou: _ious[index],
-              settings: _reminders,
-            ),
+            _notifications.scheduleIOU(iou: _ious[index], settings: _reminders),
           );
         } else {
           unawaited(_notifications.cancelIOU(iou.id));
@@ -437,12 +585,12 @@ class AppStore extends ChangeNotifier {
       }
     }
     notifyListeners();
+    _persistPrivateData();
   }
 
   bool friendRemindersEnabled(String friendId) {
     final relevant = _ious.where(
-      (iou) =>
-          iou.participantIds.contains(friendId) || iou.payerId == friendId,
+      (iou) => iou.participantIds.contains(friendId) || iou.payerId == friendId,
     );
     if (relevant.isEmpty) return true;
     return relevant.every((iou) => iou.remindersEnabled);
@@ -452,6 +600,7 @@ class AppStore extends ChangeNotifier {
     _reminders = settings;
     _scheduleAllReminders();
     notifyListeners();
+    _persistPrivateData();
   }
 
   void _scheduleAllReminders() {
@@ -465,6 +614,24 @@ class AppStore extends ChangeNotifier {
   }
 
   String? addFriendByUsername(String username) {
+    if (isLiveBackend) {
+      final clean = username.trim().replaceFirst(RegExp(r'^@'), '');
+      if (clean.isEmpty) return null;
+      final existing = findUserByUsername(clean);
+      if (existing != null) return existing.id;
+      final id = 'contact-${_uuid.v4()}';
+      final contact = AppUser(
+        id: id,
+        name: clean,
+        username: _usernameFor(clean),
+        avatarColor: 0xFF90A890,
+      );
+      _users.add(contact);
+      notifyListeners();
+      _persistPrivateData();
+      return id;
+    }
+
     final user = findUserByUsername(username);
     if (user == null) return null;
     _requests.add(
@@ -490,6 +657,7 @@ class AppStore extends ChangeNotifier {
       }
     }
     notifyListeners();
+    _persistPrivateData();
     return user.id;
   }
 
@@ -519,6 +687,7 @@ class AppStore extends ChangeNotifier {
       ),
     );
     notifyListeners();
+    _persistPrivateData();
     return id;
   }
 
@@ -546,7 +715,8 @@ class AppStore extends ChangeNotifier {
       ActivityItem(
         id: 'act-${payment.id}',
         type: ActivityType.paymentRecorded,
-        title: '${getUser(transfer.fromId).name} paid ₱${amount.toStringAsFixed(2)}',
+        title:
+            '${getUser(transfer.fromId).name} paid ₱${amount.toStringAsFixed(2)}',
         detail: '${iou.note} · Simplified settlement',
         createdAt: payment.paidAt,
         iouId: iou.id,
@@ -563,9 +733,11 @@ class AppStore extends ChangeNotifier {
     for (final transfer in transfers) {
       var left = transfer.amount;
       final candidates = openIOUS.where((iou) {
-        final debtorOwesCreditor = iou.payerId == transfer.toId &&
+        final debtorOwesCreditor =
+            iou.payerId == transfer.toId &&
             iou.participantIds.contains(transfer.fromId);
-        final creditorOwedByDebtor = iou.payerId == transfer.fromId &&
+        final creditorOwedByDebtor =
+            iou.payerId == transfer.fromId &&
             iou.participantIds.contains(transfer.toId);
         return debtorOwesCreditor || creditorOwedByDebtor;
       }).toList();
@@ -622,9 +794,7 @@ class AppStore extends ChangeNotifier {
       if (iou.status == IOUStatus.open &&
           BalanceService.totalRemaining(iou: iou, payments: _payments) <=
               0.005) {
-        _ious[index] = iou.copyWith(
-          status: IOUStatus.settledBySimplification,
-        );
+        _ious[index] = iou.copyWith(status: IOUStatus.settledBySimplification);
         unawaited(_notifications.cancelIOU(iou.id));
       }
     }
@@ -634,12 +804,14 @@ class AppStore extends ChangeNotifier {
         id: 'act-${_uuid.v4()}',
         type: ActivityType.settlementApplied,
         title: 'Simplified plan applied',
-        detail: '${transfers.length} transfer${transfers.length == 1 ? '' : 's'} recorded in history',
+        detail:
+            '${transfers.length} transfer${transfers.length == 1 ? '' : 's'} recorded in history',
         createdAt: DateTime.now(),
         actorId: _currentUserId,
       ),
     );
     _planApplied = true;
     notifyListeners();
+    _persistPrivateData();
   }
 }

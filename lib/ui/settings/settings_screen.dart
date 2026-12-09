@@ -75,12 +75,33 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 12),
-                  StatusPill(label: '${AppConfig.appVersion} · Mock mode'),
+                  StatusPill(
+                    label:
+                        '${AppConfig.appVersion} · ${store.isLiveBackend ? 'Private Firebase' : 'Mock mode'}',
+                  ),
                 ],
               ),
             ),
+            if (store.persistenceError != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.danger.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  store.persistenceError!,
+                  style: const TextStyle(color: AppColors.danger),
+                ),
+              ),
+            ],
             const SizedBox(height: 20),
-            SectionHeader(title: 'Your shortcuts', actionLabel: 'Overdue', onAction: () => context.go('/overdue')),
+            SectionHeader(
+              title: 'Your shortcuts',
+              actionLabel: 'Overdue',
+              onAction: () => context.go('/overdue'),
+            ),
             const SizedBox(height: 10),
             AppCard(
               child: Column(
@@ -170,8 +191,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                   }
                                   next.sort();
                                   setState(
-                                    () => _settings =
-                                        _settings.copyWith(intervals: next),
+                                    () => _settings = _settings.copyWith(
+                                      intervals: next,
+                                    ),
                                   );
                                 },
                               ),
@@ -213,8 +235,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 await ref.read(appStoreProvider).signOut();
                 if (context.mounted) context.go('/');
               },
-              icon: const Icon(Icons.restart_alt),
-              label: const Text('Reset profile'),
+              icon: const Icon(Icons.logout),
+              label: Text(store.isLiveBackend ? 'Sign out' : 'Reset profile'),
             ),
           ],
         ),

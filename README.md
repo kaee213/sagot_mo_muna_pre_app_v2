@@ -1,18 +1,24 @@
 # Sagot Mo Muna Pre
 
-Android-first Flutter app for tracking informal IOUs between friends. The UI is
-built from the supplied mockups: forest green `#184830`, lime `#D8F0A8`,
-warm off-white `#F8F7F2`, and ink `#181818`.
+Flutter app for privately tracking informal IOUs and contacts. The UI is built
+from the supplied mockups: forest green `#184830`, lime `#D8F0A8`, warm
+off-white `#F8F7F2`, and ink `#181818`.
 
-## Run
+## Run with Firebase
 
 ```bash
 flutter pub get
-flutter run
+flutter run -d chrome
 ```
 
-The app starts in **mock mode** with seeded users, IOUs, payments, circles, and
-activity, so every flow works before Firebase is configured.
+Configure Firebase as described below first. Normal builds use Google
+Authentication and save each account's private app data in Firestore.
+
+To run the seeded demo instead:
+
+```bash
+flutter run -d chrome --dart-define=USE_MOCK_BACKEND=true
+```
 
 ## Features
 
@@ -24,24 +30,61 @@ activity, so every flow works before Firebase is configured.
 - Per-IOU and per-friend reminder controls
 - Circle, add-friend request, group creation, overdue, edit/delete confirmation flows
 
-## Firebase setup (when ready)
+## Configure and deploy to Firebase
 
-1. Create a Firebase project and an Android app with package `com.sagotmomuna.pre`.
-2. Download `google-services.json` into `android/app/`.
-3. Add your SHA-1 fingerprint in Firebase Console.
-4. Enable Authentication providers: Google and Facebook.
-5. Enable Cloud Firestore and Storage.
-6. Run `flutterfire configure` to regenerate `lib/firebase_options.dart`.
-7. Set `AppConfig.useMockBackend` to `false` in `lib/core/config.dart`.
-   The Android build uses core library desugaring for `flutter_local_notifications`;
-   `minSdk` is 24.
-8. Add provider keys:
-   - Facebook App ID / client token in `android/app/src/main/res/values/strings.xml`
-   - Google web client ID if required by your setup
-9. Deploy Firestore security rules that keep `payments` append-only.
+The app uses Google sign-in and stores all of one account's contacts, IOUs,
+payments, circles, activity, and reminder settings privately under that
+account's Firestore user path. Contacts are private labels; IOUs are **not
+shared** with other accounts.
 
-`FirestoreRepository` in `lib/data/firestore_repository.dart` already contains
-the collection schema and JSON mapping.
+1. In [Firebase Console](https://console.firebase.google.com/), open project
+   `sagotmomunaprev2` (or use your own project). Add a **Web app** if you have
+   not already.
+2. In **Authentication → Sign-in method**, enable **Google**. In
+   **Authentication → Settings → Authorized domains**, ensure your Hosting
+   domain is listed.
+3. In **Firestore Database**, create a database. Choose the location carefully;
+   it cannot be changed later.
+4. The repository is linked to Firebase project `sagotmomunaprev2` in
+   `.firebaserc`. Install and sign in to the Firebase CLI:
+
+   ```powershell
+   npm install -g firebase-tools
+   firebase login
+   ```
+
+5. Install FlutterFire CLI and make it available in this PowerShell window:
+
+   ```powershell
+   dart pub global activate flutterfire_cli
+   $env:Path += ";$env:LOCALAPPDATA\Pub\Cache\bin"
+   ```
+
+6. From the project folder, generate the real web Firebase config:
+
+   ```powershell
+   flutterfire configure --project=sagotmomunaprev2 --platforms=web
+   ```
+
+   This generates the project-specific client configuration in
+   `lib/firebase_options.dart`. If the project cannot be found, verify its ID
+   and that the signed-in Google account has access. Do not substitute guessed
+   values or service-account credentials.
+7. Build in live mode and deploy both the site and its owner-only Firestore
+   rules:
+
+   ```powershell
+   flutter pub get
+   flutter build web --release
+   firebase deploy --only hosting,firestore:rules
+   ```
+
+Firebase prints the live `https://sagotmomunaprev2.web.app` URL after
+deployment. The Hosting config rewrites app routes to `index.html`, so direct
+links and refreshes work.
+
+For mock demo mode, build with
+`--dart-define=USE_MOCK_BACKEND=true`; normal builds default to Firebase mode.
 
 ## Tests
 
