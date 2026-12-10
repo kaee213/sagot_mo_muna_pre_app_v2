@@ -13,6 +13,19 @@ Future<bool> showConfirmDialog({
   final result = await showDialog<bool>(
     context: context,
     builder: (context) {
+      final cancelButton = OutlinedButton(
+        onPressed: () => Navigator.pop(context, false),
+        child: Text(cancelLabel),
+      );
+      final confirmButton = FilledButton(
+        style: destructive
+            ? FilledButton.styleFrom(backgroundColor: AppColors.danger)
+            : null,
+        onPressed: () => Navigator.pop(context, true),
+        child: Text(confirmLabel),
+      );
+      final isNarrow = MediaQuery.of(context).size.width < 440;
+
       return AlertDialog(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
@@ -23,26 +36,23 @@ Future<bool> showConfirmDialog({
         content: Text(message, style: Theme.of(context).textTheme.bodyMedium),
         actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         actions: [
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  child: Text(cancelLabel),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: FilledButton(
-                  style: destructive
-                      ? FilledButton.styleFrom(backgroundColor: AppColors.danger)
-                      : null,
-                  onPressed: () => Navigator.pop(context, true),
-                  child: Text(confirmLabel),
-                ),
-              ),
-            ],
-          ),
+          if (isNarrow)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                cancelButton,
+                const SizedBox(height: 8),
+                confirmButton,
+              ],
+            )
+          else
+            Row(
+              children: [
+                Expanded(child: cancelButton),
+                const SizedBox(width: 10),
+                Expanded(child: confirmButton),
+              ],
+            ),
         ],
       );
     },
