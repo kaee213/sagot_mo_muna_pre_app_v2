@@ -34,13 +34,19 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
       return;
     }
     setState(() {
-      _sentUsername = username.startsWith('@') ? username : '@$username';
+      _sentUsername = ref.read(appStoreProvider).isLiveBackend
+          ? username.replaceFirst(RegExp(r'^@'), '')
+          : username.startsWith('@')
+          ? username
+          : '@$username';
       _error = null;
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    final store = ref.watch(appStoreProvider);
+    final liveBackend = store.isLiveBackend;
     if (_sentUsername != null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Request sent')),
@@ -65,13 +71,17 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
                 ),
                 const SizedBox(height: 22),
                 Text(
-                  'Your invite is on its way to $_sentUsername.',
+                  ref.read(appStoreProvider).isLiveBackend
+                      ? 'Added $_sentUsername to your private contacts.'
+                      : 'Your invite is on its way to $_sentUsername.',
                   style: Theme.of(context).textTheme.headlineMedium,
                 ),
                 const SizedBox(height: 12),
-                const Text(
-                  'What happens next? They will appear in your circle after accepting. No IOUs or balances have changed.',
-                  style: TextStyle(color: AppColors.muted),
+                Text(
+                  ref.read(appStoreProvider).isLiveBackend
+                      ? 'This contact is a private label in your account. They do not need an account to track an IOU.'
+                      : 'What happens next? They will appear in your circle after accepting. No IOUs or balances have changed.',
+                  style: const TextStyle(color: AppColors.muted),
                 ),
                 const Spacer(),
                 FilledButton(
@@ -112,18 +122,22 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
                 style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'A little hello goes a long way.',
-                style: TextStyle(color: AppColors.muted),
+              Text(
+                liveBackend
+                    ? 'Add a private contact name to use in your IOUs.'
+                    : 'A little hello goes a long way.',
+                style: const TextStyle(color: AppColors.muted),
               ),
               const SizedBox(height: 24),
               TextField(
                 controller: _controller,
                 onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  labelText: 'Username',
-                  hintText: '@nico',
-                  prefixIcon: Icon(Icons.alternate_email),
+                decoration: InputDecoration(
+                  labelText: liveBackend ? 'Contact name' : 'Username',
+                  hintText: liveBackend ? 'e.g. Nico' : '@nico',
+                  prefixIcon: Icon(
+                    liveBackend ? Icons.person_outline : Icons.alternate_email,
+                  ),
                 ),
               ),
               if (_error != null) ...[
@@ -154,7 +168,9 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
                 onPressed: _controller.text.trim().isEmpty
                     ? null
                     : _sendRequest,
-                child: const Text('Send friend request'),
+                child: Text(
+                  liveBackend ? 'Add private contact' : 'Send friend request',
+                ),
               ),
             ],
           ),

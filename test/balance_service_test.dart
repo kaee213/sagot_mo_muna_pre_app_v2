@@ -49,5 +49,23 @@ void main() {
       expect(net['me'], 300);
       expect(net['friend'], -300);
     });
+
+    test('does not count the payer own split as an amount owed', () {
+      final iou = IOU(
+        id: 'iou-self-split',
+        payerId: 'me',
+        participantIds: const ['me', 'friend'],
+        note: 'Shared lunch',
+        amount: 90,
+        splitType: SplitType.equal,
+        splits: const {'me': 30, 'friend': 60},
+        createdAt: DateTime.now(),
+      );
+
+      expect(
+        BalanceService.totalRemaining(iou: iou, payments: const []),
+        60,
+      );
+    });
   });
 }

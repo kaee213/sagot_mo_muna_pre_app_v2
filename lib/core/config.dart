@@ -1,8 +1,9 @@
 class AppConfig {
-  /// While true the app uses the seeded in-memory store instead of Firestore.
-  /// Flip to false after replacing firebase_options.dart with real config and
-  /// adding google-services.json / provider keys.
-  static const bool useMockBackend = true;
+  /// Build the demo with `--dart-define=USE_MOCK_BACKEND=true`.
+  static const bool useMockBackend = bool.fromEnvironment(
+    'USE_MOCK_BACKEND',
+    defaultValue: false,
+  );
 
   static const String appName = 'Sagot Mo Muna Pre';
   static const String appVersion = '1.0.0';
