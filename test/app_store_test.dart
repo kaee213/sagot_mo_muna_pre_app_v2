@@ -71,6 +71,34 @@ void main() {
     );
   });
 
+  test('self split is not treated as money owed back to the payer', () async {
+    final store = await _signedInStore();
+    final owedBefore = store.totalOwedToCurrentUser();
+    final owesBefore = store.totalCurrentUserOwes();
+
+    store.createIOU(
+      note: 'Shared lunch',
+      amount: 90,
+      payerId: 'me',
+      participantIds: const ['me', 'jared'],
+      splitType: SplitType.custom,
+      splits: const {'me': 30, 'jared': 60},
+    );
+
+    expect(store.totalOwedToCurrentUser(), owedBefore + 60);
+    expect(store.totalCurrentUserOwes(), owesBefore);
+
+    store.createIOU(
+      note: 'Jared paid lunch',
+      amount: 30,
+      payerId: 'jared',
+      participantIds: const ['me'],
+      splitType: SplitType.equal,
+      splits: const {'me': 30},
+    );
+    expect(store.totalCurrentUserOwes(), owesBefore + 30);
+  });
+
   test('simplified plan writes settlement records even without a direct IOU',
       () async {
     final store = await _signedInStore();

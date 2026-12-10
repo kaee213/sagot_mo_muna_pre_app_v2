@@ -377,6 +377,23 @@ class AppStore extends ChangeNotifier {
     return net[meId] ?? 0;
   }
 
+  double totalOwedToCurrentUser() {
+    final meId = _currentUserId ?? SeedData.me;
+    return openIOUS
+        .where((iou) => iou.payerId == meId)
+        .fold(0.0, (total, iou) => total + totalRemainingForIOU(iou.id));
+  }
+
+  double totalCurrentUserOwes() {
+    final meId = _currentUserId ?? SeedData.me;
+    return openIOUS
+        .where(
+          (iou) =>
+              iou.payerId != meId && iou.participantIds.contains(meId),
+        )
+        .fold(0.0, (total, iou) => total + remainingFor(iou.id, meId));
+  }
+
   Map<String, double> balancesForCircle(String circleId) {
     final circle = circleById(circleId);
     if (circle == null) return {};

@@ -210,18 +210,22 @@ class InfoRow extends StatelessWidget {
 }
 
 class BigBalanceCard extends StatelessWidget {
-  final double amount;
-  final String caption;
+  final double youOwe;
+  final double owedToYou;
+  final bool showingYouOwe;
+  final ValueChanged<bool> onViewChanged;
 
   const BigBalanceCard({
     super.key,
-    required this.amount,
-    this.caption = 'Net balance',
+    required this.youOwe,
+    required this.owedToYou,
+    required this.showingYouOwe,
+    required this.onViewChanged,
   });
 
   @override
   Widget build(BuildContext context) {
-    final positive = amount >= 0;
+    final amount = showingYouOwe ? youOwe : owedToYou;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(22),
@@ -232,41 +236,41 @@ class BigBalanceCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Text(
-                caption.toUpperCase(),
-                style: const TextStyle(
-                  color: AppColors.lime,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.1,
+          const Text(
+            'OUTSTANDING',
+            style: TextStyle(
+              color: AppColors.lime,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.1,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                _BalanceChoice(
+                  label: 'You owe',
+                  selected: showingYouOwe,
+                  onTap: () => onViewChanged(true),
                 ),
-              ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
+                _BalanceChoice(
+                  label: 'Owed to you',
+                  selected: !showingYouOwe,
+                  onTap: () => onViewChanged(false),
                 ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  positive ? 'Owed to you' : 'You owe',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 18),
           Text(
-            AppFormat.money(amount.abs()),
+            key: const ValueKey('dashboard-balance-total'),
+            AppFormat.money(amount),
             style: const TextStyle(
               color: Colors.white,
               fontSize: 34,
@@ -276,15 +280,53 @@ class BigBalanceCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            positive
-                ? 'Friends still need to settle up.'
-                : 'You still have balances to clear.',
-            style: const TextStyle(
-              color: Color(0xFFD8E8DC),
-              fontSize: 13,
-            ),
+            showingYouOwe
+                ? 'Your remaining share across open IOUs.'
+                : 'The remaining amount friends owe you.',
+            style: const TextStyle(color: Color(0xFFD8E8DC), fontSize: 13),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _BalanceChoice extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _BalanceChoice({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+            decoration: BoxDecoration(
+              color: selected ? AppColors.lime : Colors.transparent,
+              borderRadius: BorderRadius.circular(11),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              style: TextStyle(
+                color: selected ? AppColors.forest : Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

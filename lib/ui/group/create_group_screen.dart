@@ -85,7 +85,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
                     children: [
                       Avatar(user: store.currentUser, size: 38),
                       const SizedBox(width: 10),
-                      const Expanded(child: Text('Ced (you)')),
+                      Expanded(child: Text('${store.currentUser.name} (you)')),
                       const StatusPill(label: 'Owner'),
                     ],
                   ),

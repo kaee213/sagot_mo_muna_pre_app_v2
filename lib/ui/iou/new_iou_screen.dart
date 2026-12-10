@@ -241,6 +241,20 @@ class _NewIOUScreenState extends ConsumerState<NewIOUScreen> {
                             });
                           },
                         ),
+                      FilterChip(
+                        avatar: Avatar(user: store.currentUser, size: 26),
+                        label: Text('${store.currentUser.name} (you)'),
+                        selected: _participants.contains(store.currentUser.id),
+                        onSelected: (selected) {
+                          setState(() {
+                            if (selected) {
+                              _participants.add(store.currentUser.id);
+                            } else {
+                              _participants.remove(store.currentUser.id);
+                            }
+                          });
+                        },
+                      ),
                     ],
                   ),
                   if (_participants.isEmpty)

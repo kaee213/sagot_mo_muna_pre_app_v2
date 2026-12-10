@@ -1,23 +1,27 @@
 {
-    "name": "sagot_mo_muna_pre",
-    "short_name": "sagot_mo_muna_pre",
+    "name": "Sagot Mo Muna Pre",
+    "short_name": "Sagot Mo Muna",
+    "id": "/",
     "start_url": ".",
+    "scope": "/",
     "display": "standalone",
+    "orientation": "portrait-primary",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
     "description": "Sagot Mo Muna Pre - pares-on utang tracker for friend groups",
-    "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
         {
             "src": "icons/Icon-192.png",
             "sizes": "192x192",
-            "type": "image/png"
+            "type": "image/png",
+            "purpose": "any"
         },
         {
             "src": "icons/Icon-512.png",
             "sizes": "512x512",
-            "type": "image/png"
+            "type": "image/png",
+            "purpose": "any"
         },
         {
             "src": "icons/Icon-maskable-192.png",

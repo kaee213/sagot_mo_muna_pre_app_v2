@@ -59,11 +59,8 @@ class BalanceService {
     final share = iou.splits[userId] ?? 0.0;
     final paid = payments
         .where(
-          (payment) => _counts(
-            payment: payment,
-            iou: iou,
-            participantId: userId,
-          ),
+          (payment) =>
+              _counts(payment: payment, iou: iou, participantId: userId),
         )
         .fold(0.0, (sum, payment) => sum + payment.amount);
     final remaining = share - paid;
@@ -77,11 +74,8 @@ class BalanceService {
   }) {
     return payments
         .where(
-          (payment) => _counts(
-            payment: payment,
-            iou: iou,
-            participantId: userId,
-          ),
+          (payment) =>
+              _counts(payment: payment, iou: iou, participantId: userId),
         )
         .fold(0.0, (sum, payment) => sum + payment.amount);
   }
@@ -90,24 +84,29 @@ class BalanceService {
     required IOU iou,
     required List<Payment> payments,
   }) {
-    return iou.participantIds.fold(0.0, (sum, userId) {
-      return sum + remainingFor(iou: iou, userId: userId, payments: payments);
-    });
+    return iou.participantIds.where((userId) => userId != iou.payerId).fold(
+      0.0,
+      (sum, userId) {
+        return sum + remainingFor(iou: iou, userId: userId, payments: payments);
+      },
+    );
   }
 
   /// Greedy min-cash-flow settlement. Produces at most n-1 transfers.
   static List<Transfer> simplify(Map<String, double> netBalances) {
-    final debtors = netBalances.entries
-        .where((entry) => entry.value < -0.005)
-        .map((entry) => MapEntry(entry.key, -entry.value))
-        .toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
+    final debtors =
+        netBalances.entries
+            .where((entry) => entry.value < -0.005)
+            .map((entry) => MapEntry(entry.key, -entry.value))
+            .toList()
+          ..sort((a, b) => b.value.compareTo(a.value));
 
-    final creditors = netBalances.entries
-        .where((entry) => entry.value > 0.005)
-        .map((entry) => MapEntry(entry.key, entry.value))
-        .toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
+    final creditors =
+        netBalances.entries
+            .where((entry) => entry.value > 0.005)
+            .map((entry) => MapEntry(entry.key, entry.value))
+            .toList()
+          ..sort((a, b) => b.value.compareTo(a.value));
 
     final transfers = <Transfer>[];
     var i = 0;
